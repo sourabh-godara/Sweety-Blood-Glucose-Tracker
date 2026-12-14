@@ -3,7 +3,16 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { pool } from "../config/db.js";
 
+import auth from "../middleware.js";
+
 const router = express.Router();
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/api",
+};
 
 router.post("/register", async (req, res) => {
   try {
@@ -54,14 +63,27 @@ router.post("/login", async (req, res) => {
 
     const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "7d" });
 
+    res.cookie("token", token, {
+      ...cookieOptions,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
     res.json({
-      token: token,
       user: { id: user.id, name: user.name, email: user.email },
     });
   } catch (error) {
     console.log(error);
     res.status(500).json({ error: "Server error." });
   }
+});
+
+router.get("/me", auth, (req, res) => {
+  res.json({ id: req.userId });
+});
+
+router.post("/logout", (req, res) => {
+  res.clearCookie("token", cookieOptions);
+  res.sendStatus(204);
 });
 
 export default router;
